@@ -1,6 +1,6 @@
 ---
 name: context-management
-description: Context management - measure, prune and keep the model's editable transcript lean. Use when the context is larger than 100K tokens or above 80% of the maximum.
+description: Context management - measure, prune and keep the model's editable transcript lean. Read when the context is larger than 150K tokens or above 70% of the maximum.
 ---
 
 # Context management
@@ -19,7 +19,7 @@ The harness appends one note after every turn:
 
     [harness] turn N | context X / Y tokens | total in ... | ... elapsed
 
-Act when `X` is larger than 300K tokens or above **80% of `Y`** (the model's window).
+Act when `X` is larger than 300K tokens or above **70% of `Y`** (the model's window).
 Do not wait for "context full" — a
 full context fails the call, and auto-compaction (if enabled) is lossy and
 costs an extra model call.

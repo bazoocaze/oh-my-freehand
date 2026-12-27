@@ -8,13 +8,13 @@ Features and changes in this Freehand fork that differ from upstream `microsoft/
 
 ## Bundled Skills
 
-The package ships three downstream skills under `src/freehand/omfh/skills/`. They are offered to the model in every
+The package ships three downstream skills under [src/freehand/omfh/skills/](src/freehand/omfh/skills/). They are offered to the model in every
 session (and listed by `freehand skills`) with the lowest precedence: shared, personal, and trusted project skills
 override a bundled skill with the same name. Settings shows them as "Bundled with Freehand (read-only)".
 
-- **context-management** (`src/freehand/omfh/skills/context-management/`) — Measures the session transcript and prunes it when the context grows too large, using the companion scripts `context_report.py`, `context_prune.py`, and `context_lib.py` from the skill's own directory.
-- **make-skills** (`src/freehand/omfh/skills/make-skills/`) — Explains Freehand's `SKILL.md` format, discovery order (including the bundled scope), and checklist for creating or editing skills.
-- **sub-agents** (`src/freehand/omfh/skills/sub-agents/`) — Orchestrates isolated headless sub-agent sessions with a task mailbox, structured verdicts, and review gates, using the companion `subagent.py`; background fan-out uses the `bash` tool's `background: true`.
+- **[context-management](src/freehand/omfh/skills/context-management/SKILL.md)** — Measures the session transcript and prunes it when the context grows too large, using the companion scripts `context_report.py`, `context_prune.py`, and `context_lib.py` from the skill's own directory.
+- **[make-skills](src/freehand/omfh/skills/make-skills/SKILL.md)** — Explains Freehand's `SKILL.md` format, discovery order (including the bundled scope), and checklist for creating or editing skills.
+- **[sub-agents](src/freehand/omfh/skills/sub-agents/SKILL.md)** — Orchestrates isolated headless sub-agent sessions with a task mailbox, structured verdicts, and review gates, using the companion `subagent.py`; background fan-out uses the `bash` tool's `background: true`.
 
 ## Rules For Editing This File
 
