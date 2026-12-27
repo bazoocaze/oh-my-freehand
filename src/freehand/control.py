@@ -233,11 +233,14 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
             entry = {"type": "tool", "name": k, "args": args, "done": bool(r), "ok": True, "status": "",
                      "at": r.get("ts")}
             if k == "bash" and r:
-                took = f"{float(r.get('duration_s') or 0):.1f}s"
-                ok = r.get("exit_code") == 0 and not r.get("killed")
-                entry.update(output=clip(export.bash_output(e).rstrip("\n")), ok=ok,
-                             status=(f"killed after {took}" if r.get("killed") else took if ok
-                                     else f"exit {r.get('exit_code')} · {took}"))
+                if r.get("background"):
+                    entry.update(output=clip(export.background_result(r)), ok=True, status="background")
+                else:
+                    took = f"{float(r.get('duration_s') or 0):.1f}s"
+                    ok = r.get("exit_code") == 0 and not r.get("killed")
+                    entry.update(output=clip(export.bash_output(e).rstrip("\n")), ok=ok,
+                                 status=(f"killed after {took}" if r.get("killed") else took if ok
+                                         else f"exit {r.get('exit_code')} · {took}"))
             elif k == "request_user_input" and r:
                 entry["status"], entry["output"] = questions.receipt(r["result"])
             elif not r:
@@ -302,6 +305,7 @@ class Controller:
         self.agent.log_to_stderr = False
         self.agent.observer = self.observe
         self.agent.steerable = True                # someone types here: a message can steer a running response
+        self.agent.background_done = self._background_done   # a finished background command steers or starts a turn
         hooks.attach(self.agent, session_dir, cwd)
         resumed = bool(self.agent.start())
         self.fresh = not resumed or not self.agent.items
@@ -677,6 +681,13 @@ class Controller:
         threading.Thread(target=read, name="freehand-tail", daemon=True).start()
 
     # ---- turns ---------------------------------------------------------------------------------------------------- #
+    def _background_done(self, text: str) -> None:
+        """A background command finished (from its reaper thread): start a turn, or steer the running one."""
+        try:
+            self.send(text)
+        except ControlError:                # no credentials, or the session is busy elsewhere: nothing to wake
+            pass
+
     def send(self, text: str, images: list[tuple[str, bytes]] | None = None, mode: str = "steer") -> str:
         """Start a turn, steer the running one, or defer a separate turn until it finishes.
         Returns "started" or "queued". Raises ControlError when there is nothing to sign a request with."""

@@ -67,6 +67,7 @@ SPIN = "◜◠◝◞◡◟"                                       # a pen going 
 REWIND = "\x00rewind"                                 # what read() returns for Esc Esc on an empty input
 HISTORY = "\x00history"                               # for Ctrl-R: search what was sent (self.left holds the input)
 MODEL = "\x00model"                                   # Alt-P: open the model picker
+WAKE = "\x00wake"                                     # a background command finished: wake the input
 # what pasted text and images stand for in the input until it is sent: removed whole, never in part
 PLACEHOLDER = re.compile(r"\[Pasted text #\d+ \+\d+ lines\]|\[Image #\d+\]")
 # the thread's marks at the start of a log line: left out of what a drag copies

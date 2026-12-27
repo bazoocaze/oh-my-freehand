@@ -232,6 +232,11 @@ def bash_output(entry: dict[str, Any]) -> str:
     return text[len(prefix):] if prefix and text.startswith(prefix) else text.split("\n", 1)[-1]
 
 
+def background_result(r: dict[str, Any]) -> str:
+    """The result of a command left running in the background: its pid and where its output goes."""
+    return f"[background] pid {r.get('pid')}; log: {r.get('output')}; the session wakes when it finishes"
+
+
 def _with_pictures(d: Path, entries: Iterable[dict[str, Any]], image_offset: int) -> Iterator[dict[str, Any]]:
     # A rewind keeps the original files. Bind by number before filtering: timestamps can coincide, and
     # a missing file must not shift another message's attachment into its place.
@@ -493,10 +498,13 @@ def export_html(d: Path) -> str:
         elif k == "bash":
             r = e.get("result") or {}
             command = str(e["args"].get("command") or e["args"].get("_truncated") or "")    # _truncated: unreadable
-            ok = r.get("exit_code") == 0 and not r.get("killed")
-            side = ("killed (timeout)" if r.get("killed") else f"exit {r.get('exit_code')}") + (
-                f" · {r.get('duration_s')}s" if r.get("duration_s") is not None else "") if r else "interrupted"
-            lines = bash_output(e).rstrip("\n").splitlines()
+            if r.get("background"):
+                ok, side, lines = True, "background", background_result(r).splitlines()
+            else:
+                ok = r.get("exit_code") == 0 and not r.get("killed")
+                side = ("killed (timeout)" if r.get("killed") else f"exit {r.get('exit_code')}") + (
+                    f" · {r.get('duration_s')}s" if r.get("duration_s") is not None else "") if r else "interrupted"
+                lines = bash_output(e).rstrip("\n").splitlines()
             if len(lines) > MAX_OUTPUT_LINES:
                 half = MAX_OUTPUT_LINES // 2
                 lines = lines[:half] + [f"… {len(lines) - MAX_OUTPUT_LINES} lines …"] + lines[-half:]
@@ -506,7 +514,8 @@ def export_html(d: Path) -> str:
             first = command.splitlines()[0] if command else ""
             took = f"{r['duration_s']}s" if r.get("duration_s") is not None else ""
             failed = bool(r) and not ok                      # one that was interrupted did not fail
-            step(not failed, _tool(said or first, took if ok else side, body, failed, code=not said))
+            label = side if r.get("background") else took if ok else side
+            step(not failed, _tool(said or first, label, body, failed, code=not said))
         elif k == "apply_patch":
             r = e.get("result") or {}
             patch = str(e["args"].get("patch") or e["args"].get("_truncated") or "")

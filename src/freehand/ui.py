@@ -1274,10 +1274,14 @@ class Renderer:
         elif k == "bash" and entry.get("result") and "_truncated" not in entry["args"]:
             # as it looked live: the call, its status, and the head and tail of the output
             r = entry["result"]
-            tail = (f"[killed after {r.get('duration_s')}s timeout]" if r.get("killed")
-                    else f"[exit {r.get('exit_code')}, {float(r.get('duration_s') or 0):.1f}s]")
+            if r.get("background"):
+                body, tail = export.background_result(r), "[exit 0, background]"
+            else:
+                body = export.bash_output(entry).rstrip("\n")
+                tail = (f"[killed after {r.get('duration_s')}s timeout]" if r.get("killed")
+                        else f"[exit {r.get('exit_code')}, {float(r.get('duration_s') or 0):.1f}s]")
             self.tool_start("bash", entry["args"])
-            self.tool_end("bash", entry["args"], export.bash_output(entry).rstrip("\n") + "\n" + tail)
+            self.tool_end("bash", entry["args"], body + "\n" + tail)
         elif k in ("bash", "apply_patch", "view_image"):
             r = entry.get("result") or {}
             ok = (r.get("exit_code") == 0 and not r.get("killed")) if k == "bash" else r.get("ok", True) is not False
@@ -1341,6 +1345,7 @@ class Interactive:
         self.turns_started = 0
         self.turn_t0 = 0.0
         self.queued: list[str] = []
+        self.wakes: list[str] = []             # background commands finished while idle: the next turn's message
         self.queue_lock = threading.RLock()
         self.question_boxes: dict[Path, questions.Questions] = {}
         self.sent_as: dict[str, str] = {}       # a queued message as typed -> as the model gets it (@ expanded)
@@ -1384,6 +1389,7 @@ class Interactive:
         self.agent.login_hint = "/login"           # a failed sign-in is fixed from here, without leaving
         self.agent.observer = self.observe
         self.agent.steerable = True                # someone types here: a message can steer a running response
+        self.agent.background_done = self.wake_agent   # a finished background command steers or starts a turn
         hooks.attach(self.agent, session_dir, self.cwd)
         self.resumed = bool(self.agent.start())
         self.fresh = not self.resumed or not self.agent.items
@@ -1800,6 +1806,13 @@ class Interactive:
                     self.setup_due = False
                     self.login()
                     continue
+                with self.queue_lock:
+                    wakes = list(self.wakes) if not self.busy else []
+                    if wakes:
+                        self.wakes.clear()
+                if wakes:
+                    self.send_answer("\n\n".join(wakes))
+                    continue
                 prefill, self.prefill = self.prefill, ""
                 try:
                     self.prompt.skills = []
@@ -1812,6 +1825,8 @@ class Interactive:
                     continue
                 except EOFError:                        # (while the model works the input asked first, in a flash)
                     break
+                if text == tui.WAKE:                    # the input was only closed to run the pending wakes
+                    continue
                 if text == tui.REWIND:
                     self.rewind()
                     continue
@@ -1988,6 +2003,19 @@ class Interactive:
         mine = {"/" + c["name"]: c["description"] + (" (skill)" if c["kind"] == "skill" else "")
                 for c in commands}
         return {**COMMANDS, **mine}
+
+    def wake_agent(self, text: str) -> None:
+        """A background command finished (called from its reaper thread): steer the running turn or start one."""
+        with self.queue_lock:
+            if self.busy:
+                self.queued.append(text)
+                self.agent.queue_message(text)
+                return
+            self.wakes.append(text)
+        app = getattr(self.prompt, "app", None)
+        loop = getattr(app, "loop", None) if app is not None else None
+        if app is not None and app.is_running and loop is not None:
+            loop.call_soon_threadsafe(app.exit, tui.WAKE)
 
     def send_answer(self, text: str) -> None:
         # The answer is literal user text, not a slash command, shell command or file mention.

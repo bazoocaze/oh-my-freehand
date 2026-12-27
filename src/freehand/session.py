@@ -1116,16 +1116,19 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
         elif kind == "tool_result" and ev.get("tool") == "bash":
             if not open_console:
                 out += [f"{fence}console"]
-            text = ""
-            try:
-                text = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace").split("\n", 1)[-1]
-            except (OSError, ValueError):
-                pass
-            body = text.rstrip("\n").splitlines()
-            if len(body) > max_output_lines:
-                body = body[: max_output_lines // 2] + [f"… {len(body) - max_output_lines} lines …"] + body[-max_output_lines // 2:]
-            status = "killed (timeout)" if ev.get("killed") else f"exit {ev.get('exit_code')}"
-            out += [*body, f"[{status}, {ev.get('duration_s')}s]", fence, ""]
+            if ev.get("background"):
+                out += [export.background_result(ev), "[background]", fence, ""]
+            else:
+                text = ""
+                try:
+                    text = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace").split("\n", 1)[-1]
+                except (OSError, ValueError):
+                    pass
+                body = text.rstrip("\n").splitlines()
+                if len(body) > max_output_lines:
+                    body = body[: max_output_lines // 2] + [f"… {len(body) - max_output_lines} lines …"] + body[-max_output_lines // 2:]
+                status = "killed (timeout)" if ev.get("killed") else f"exit {ev.get('exit_code')}"
+                out += [*body, f"[{status}, {ev.get('duration_s')}s]", fence, ""]
             open_console = False
         elif kind == "transcript_edit" and ev.get("viewed"):
             from freehand.ui import viewed_note

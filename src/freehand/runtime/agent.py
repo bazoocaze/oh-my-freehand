@@ -298,6 +298,11 @@ def tool_specs(user: str = "root", *, interactive: bool = True) -> list[dict[str
         ),
     }
     params["required"].append("description")
+    params["properties"]["background"] = {
+        "type": "boolean",
+        "description": ("Run the command in the background: returns at once with its pid, and the session is woken "
+                        "when it finishes (exit code, duration, tail of its log). Default false."),
+    }
     return specs
 
 
@@ -387,6 +392,9 @@ def invalid_arguments(name: str | None, args: Any) -> str | None:
     t = args.get("timeout_s") if name == "bash" else None
     if t is not None and not (isinstance(t, (int, float)) or (isinstance(t, str) and t.strip().isdigit())):
         return "bash: timeout_s must be a number of seconds; nothing was run"
+    b = args.get("background") if name == "bash" else None
+    if b is not None and not isinstance(b, bool):
+        return "bash: background must be true or false; nothing was run"
     return None
 
 
@@ -803,6 +811,7 @@ class Agent:
             self.user = "the current user"
         self.provider: Any = _providers.get(None)
         self.user_input: Any = None  # only interfaces that can collect answers install this tool
+        self.background_done: Callable[[str], None] | None = None   # interactive host: told when a background ends
         self._interactive = True
 
     @property
@@ -1652,6 +1661,8 @@ class Agent:
         while gate is not None and not gate.wait(0.2):   # no command before the snapshot it could be undone to
             self._check_cancel()
         cmd = str(args.get("command") or "")
+        if args.get("background") is True and not self._interactive:
+            return "bash: background is not available in a headless run; the command was not run"
         raw_timeout = args.get("timeout_s") if args.get("timeout_s") is not None else (
             self.cfg.get("bash_timeout_s") or 120)
         try:
@@ -1675,11 +1686,25 @@ class Agent:
             if _osutil.WINDOWS:
                 return f"bash: {_osutil.NO_BASH}; the command was not run"
             shell = "bash"
+        env = _osutil.bash_env(env)
+        argv = _osutil.bash_argv(shell, cmd, env)
+        if args.get("background") is True:
+            bg_dir = self.log_dir / "background"
+            bg_dir.mkdir(parents=True, exist_ok=True)
+            bg_log = bg_dir / f"t{self.meta['turn']:03d}_c{k}.log"
+            with open(bg_log, "wb") as f:
+                f.write(f"$ {cmd}\n".encode())
+                f.flush()
+                p = _osutil.popen_detached(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL, env=env)
+            self._reap_background(p, cmd, bg_log)
+            self.meta["bash_calls"] += 1
+            self.journal("tool_result", tool="bash", background=True, pid=p.pid, output=str(bg_log))
+            return (f"[background] pid {p.pid}; log: {bg_log}; the session wakes when it finishes\n"
+                    f"[exit 0, background]")
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())
             f.flush()
-            env = _osutil.bash_env(env)
-            argv = _osutil.bash_argv(shell, cmd, env)
             p = _osutil.popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL, env=env)
             with self._cancel_lock:
@@ -1724,6 +1749,29 @@ class Agent:
         shown = truncate_middle(text, int(self.cfg.get("tool_output_max_chars") or 40000), str(outfile))
         tail = f"[killed after {timeout}s timeout]" if killed else f"[exit {rc}, {dur:.1f}s]"
         return (shown.rstrip("\n") + "\n" if shown.strip() else "") + tail
+
+    def _reap_background(self, p: subprocess.Popen, cmd: str, log: Path) -> None:
+        """Tell the interactive host when a background command ends: it steers the turn or starts one."""
+        t0 = now()
+
+        def reap() -> None:
+            rc = p.wait()
+            dur = now() - t0
+            try:
+                tail = log.read_bytes()[-2000:].decode("utf-8", errors="replace").strip()
+            except OSError:
+                tail = ""
+            first = (cmd.strip().splitlines() or [""])[0][:120]
+            text = (f"[harness] background command finished: pid {p.pid}, exit {rc}, {dur:.1f}s — $ {first}\n"
+                    f"log: {log}" + (f"\n{tail}" if tail else ""))
+            done = self.background_done
+            if done is not None:
+                try:
+                    done(text)
+                except Exception:  # noqa: BLE001  (a host that is gone must not kill the reaper)
+                    pass
+
+        threading.Thread(target=reap, name=f"freehand-bg-{p.pid}", daemon=True).start()
 
     def _wait_command(self, p: subprocess.Popen, timeout: int) -> int:
         deadline = time.monotonic() + timeout
