@@ -1,3 +1,19 @@
+# oh-my-freehand (omfh)
+
+Personal fixes, improvements and extensions on top of the FreeHand agent harness.
+
+See [FORK.md](FORK.md) for the fork rules and [FORK-FEATURES.md](FORK-FEATURES.md) for the downstream features.
+
+## Install
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/bazoocaze/oh-my-freehand/main/install.sh | sh
+```
+
+Or see [install.sh](install.sh) for the installer script.
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-header-dark.svg?v=bold-2">
