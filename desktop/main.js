@@ -18,7 +18,7 @@ const DEVELOPMENT = !app.isPackaged || Boolean(require("./package.json").freehan
 const SMOKE = process.env.FREEHAND_DESKTOP_SMOKE === "1";   // load the page, report, quit: for checking a build
 const recovery = require("./recovery");
 const { createNotices } = require("./notice");
-const SCRIPTS = "https://raw.githubusercontent.com/microsoft/FreeHand/main";
+const SCRIPTS = "https://raw.githubusercontent.com/bazoocaze/oh-my-freehand/main";
 const INSTALL = process.platform === "win32" ? ".\\install.ps1 (in the Windows Beta source folder)"
   : `curl -LsSf ${SCRIPTS}/install.sh | sh`;
 let win = null;
