@@ -1,10 +1,9 @@
 name: Release
 
-# Push a tag vX.Y.Z matching freehand.__version__ to publish freehand-ai to PyPI through trusted publishing
-# (PyPI publisher: this repository, workflow release.yml, environment pypi).
+# Disabled in this fork: PyPI trusted publishing is configured for microsoft/FreeHand, not this repository.
+# Re-enable the tag trigger only after configuring a trusted publisher for the fork.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
