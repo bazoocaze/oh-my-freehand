@@ -118,7 +118,7 @@ def test_max_turns_resets_for_each_submission_without_restarting(tmp_path):
 
 
 # ---- Freehand changes ----------------------------------------------------------------------------------------------- #
-def test_prompt_names_the_real_transcript_path(tmp_path):
+def test_prompt_names_the_transcript_through_the_session_env_var(tmp_path):
     srv = FakeResponses([[say("ok")]])
     try:
         h = make_session(tmp_path, srv.url)
@@ -127,9 +127,10 @@ def test_prompt_names_the_real_transcript_path(tmp_path):
         srv.close()
     sent = srv.requests[0]["instructions"]
     assert "{transcript_path}" not in sent and "{image_part}" not in sent
-    assert f"Your editable context is stored in {h / 'transcript.json'}." in sent
-    assert (f"so you can stay more focused and do better work. To view an image, add it as an input_image part to "
-            f"{h / 'transcript.json'}; you will see it on the next turn.") in sent
+    assert "Your editable context is stored in $FREEHAND_SESSION/transcript.json." in sent
+    assert ("so you can stay more focused and do better work. To view an image, add it as an input_image part to "
+            "$FREEHAND_SESSION/transcript.json; you will see it on the next turn.") in sent
+    assert str(h) not in sent                                                  # same prompt across sessions
     assert "Tool: bash." in sent and "finish" not in sent
     assert "When the task is done, reply without calling a tool" in sent
     assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]

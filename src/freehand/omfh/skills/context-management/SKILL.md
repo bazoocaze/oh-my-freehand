@@ -26,12 +26,13 @@ costs an extra model call.
 
 ## What you control
 
-`transcript.json` is the exact list of items sent to the model. Its path is
-in the first message of the session. Freehand rewrites it after every turn
-and adopts an edited version before the next model call; if the API rejects
-it, the edit is reverted and the error is shown. The framework keeps the
-session log separately, so pruning the transcript does not lose history for
-the person — only for the model.
+`transcript.json` is the exact list of items sent to the model. It lives at
+`$FREEHAND_SESSION/transcript.json` (the bash tool sets `FREEHAND_SESSION` to
+this session's directory). Freehand rewrites it after every turn and adopts
+an edited version before the next model call; if the API rejects it, the edit
+is reverted and the error is shown. The framework keeps the session log
+separately, so pruning the transcript does not lose history for the person —
+only for the model.
 
 ## Process
 
@@ -45,8 +46,8 @@ the person — only for the model.
 
        python3 <skill-dir>/context_report.py "$FREEHAND_SESSION/transcript.json" --turns
 
-   Pass the transcript path from the first message if `FREEHAND_SESSION` is
-   not set. Output is TSV: a summary line (`chars`, `approx_tokens`); with
+   If `FREEHAND_SESSION` is not set, pass the transcript path as the
+   argument. Output is TSV: a summary line (`chars`, `approx_tokens`); with
    `--turns`, one row per real user turn (`turn<TAB>start<TAB>items<TAB>chars<TAB>suffix_chars<TAB>suffix_tokens<TAB>preview`
    — suffix is what keeping that turn and the ones after costs); then one
    `chars<TAB>index<TAB>label<TAB>preview` row per largest item (`--top N`
