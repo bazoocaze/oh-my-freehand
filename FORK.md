@@ -67,6 +67,20 @@ Keep upstream commits unchanged. Do not rewrite their history.
 
 Document significant intentional deviations from upstream in [FORK-FEATURES.md](FORK-FEATURES.md).
 
+## Bundled Skills
+
+Downstream bundled skills live in `src/freehand/omfh/skills/<name>/` and are included in the package through
+`[tool.setuptools.package-data]` (`omfh/skills/*/SKILL.md`, `omfh/skills/*/*.py`).
+
+`session.skill_dirs()` exposes that directory as the lowest-precedence `bundled` source, so shared
+(`~/.agents/skills`), personal (`~/.freehand/skills` or `$FREEHAND_HOME/skills`), and trusted project skills override
+a bundled skill with the same name. They appear in `freehand skills` and in the Settings skills page as
+"Bundled with Freehand (read-only)".
+
+Each skill is a directory with a `SKILL.md` and optional helper scripts beside it; scripts must not assume a
+workspace-relative `skills/...` path. Keep the packaged copy and `tests/test_bundled_skills.py` in sync when changing
+a bundled skill.
+
 ## Releases
 
 Version downstream releases independently.

@@ -6697,7 +6697,7 @@ async function openSettings(tab = null, adding = null) {
         // Older servers only distinguish managed skills from project skills by path.
         const mine = pathKey(joinPath(data.home, "skills/"));
         const source = (skill) => skill.source || (pathKey(skill.path).startsWith(mine) ? "freehand" : "project");
-        const groups = [["shared", "Shared personal skills (read-only)"], ["project", "From this project"]];
+        const groups = [["bundled", "Bundled with Freehand (read-only)"], ["shared", "Shared personal skills (read-only)"], ["project", "From this project"]];
         for (const [group, title] of groups) {
           const skills = data.skills.filter((skill) => source(skill) === group);
           if (!skills.length) continue;

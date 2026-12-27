@@ -1275,11 +1275,16 @@ def _parse_header(lines: Iterator[str]) -> tuple[dict[str, str], bool]:
     return out, False
 
 
+BUNDLED_SKILLS = Path(__file__).resolve().parent / "omfh" / "skills"
+
+
 def skill_dirs(cwd: Path, project: bool = True) -> dict[Path, str]:
     """Skill roots in increasing order of precedence, with their source for Settings."""
     home = Path.home()
     managed = auth.home().absolute()
     dirs = {}
+    if BUNDLED_SKILLS.is_dir():
+        dirs[BUNDLED_SKILLS] = "bundled"
     if managed == home / ".freehand":
         dirs[home / ".agents" / "skills"] = "shared"
     dirs[managed / "skills"] = "freehand"
