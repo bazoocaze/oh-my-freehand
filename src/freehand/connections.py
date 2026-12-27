@@ -109,7 +109,7 @@ def credential(config: dict) -> dict:
             source = "sign-in" if auth.Store().has_login() else ""
         elif os.environ.get(env):
             source = "environment"
-        elif auth.Store().api_keys().get(env):
+        elif providers.api_key(env):               # saved with `freehand login`, or kept by another CLI on this computer
             source = "saved"
     return {"source": source, "variable": env, "ready": bool(source),
             "saved": bool(auth.Store().api_keys().get(env))}

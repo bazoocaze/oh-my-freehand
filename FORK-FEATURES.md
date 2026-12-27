@@ -2,7 +2,7 @@
 
 Features and changes in this Freehand fork that differ from upstream `microsoft/FreeHand`:
 
-- None yet
+- **OpenCode Go provider preset** — Built-in `opencode-go` provider for `https://opencode.ai/inference/go/openai/v1`: sends the required `x-opencode-session` header on requests, filters the OpenCode model list to usable chat models, and resolves the API key from OpenCode's `auth.json`.
 
 ## Rules For Editing This File
 

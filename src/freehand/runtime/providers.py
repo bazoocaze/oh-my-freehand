@@ -206,6 +206,15 @@ def stall_timeout(agent: Any) -> float:
 image_mime = imagefiles.image_mime
 
 
+def session_headers(api_base: Any, session_id: str) -> dict[str, str]:
+    """Headers that tie a call to its session at services that route by them. OpenCode Go refuses a call without
+    x-opencode-session (HTTP 400 MissingSessionID); OpenCode keeps a session's prompt cache by it."""
+    host = (urllib.parse.urlparse(str(api_base or "")).hostname or "").lower()
+    if host == "opencode.ai" or host.endswith(".opencode.ai"):
+        return {"x-opencode-session": str(uuid.UUID(session_id))}
+    return {}
+
+
 def _data_url(url: str) -> tuple[str, str] | None:
     """(media type, base64 data) from a data: URL."""
     if not url.startswith("data:") or ";base64," not in url:
@@ -388,6 +397,7 @@ class Responses:
             # Session affinity. Without this header the ChatGPT sign-in route sent each call to a different cache:
             # 0 of 4 calls hit it on a 8K-token prefix; with it, 98% of the prefix was cached (2026-10-11).
             headers["session_id"] = str(uuid.UUID(agent.meta["session_id"]))
+        headers.update(session_headers(cfg["api_base"], agent.meta["session_id"]))
         url = str(cfg["api_base"]).rstrip("/") + "/responses"
         agent.sending(body, "input")
         if self.steerable(agent):
@@ -1064,6 +1074,7 @@ class Chat:
             headers["Authorization"] = f"Bearer {token}"
         if "openrouter.ai" in (urllib.parse.urlparse(str(agent.cfg["api_base"])).hostname or "").lower():
             headers["x-session-id"] = str(uuid.UUID(agent.meta["session_id"]))
+        headers.update(session_headers(agent.cfg["api_base"], agent.meta["session_id"]))
         url = str(agent.cfg["api_base"]).rstrip("/") + "/chat/completions"
         body = self.body(agent)
         agent.sending(body, "messages")
@@ -1234,7 +1245,7 @@ VERTEX = re.compile(r"(?P<root>https?://[^/]+/v1)/projects/(?P<project>[^/]+)/lo
 
 
 def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout: float = 300,
-                     google: bool = False) -> Any:
+                     google: bool = False, headers: dict[str, str] | None = None) -> Any:
     """An SDK client. Loopback addresses (a local gateway, a test double) never go through a proxy: the SDK mounts the
     system proxy for every host, and unlike urllib it ignores the macOS proxy exception list, so 127.0.0.1 would be
     sent to the proxy. A mount of None is httpx's own "no proxy" rule (the same one NO_PROXY produces).
@@ -1253,6 +1264,8 @@ def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout:
     if urllib.parse.urlsplit(base_url).hostname in ("127.0.0.1", "localhost", "::1"):
         mounts = {"all://127.0.0.1": None, "all://localhost": None, "all://[::1]": None}
     kwargs["http_client"] = anthropic.DefaultHttpxClient(follow_redirects=False, mounts=mounts)
+    if headers:
+        kwargs["default_headers"] = headers
     if vertex:
         return anthropic.AnthropicVertex(access_token=api_key, project_id=vertex["project"],
                                          region=vertex["location"], **{**kwargs, "base_url": vertex["root"]})
@@ -1538,8 +1551,10 @@ class Anthropic:
             env = key_env(agent.cfg, self)
             need = f"set {env}" if env else 'name the variable that holds the key for this address ("api_key_env")'
             raise HTTPStatusError(401, json.dumps({"error": {"type": "authentication_error", "message": need}}))
-        client = anthropic_client(token, str(agent.cfg.get("api_base") or self.api_base),
-                                  timeout=response_timeout(agent), google=agent.cfg.get("auth") == "google")
+        base = str(agent.cfg.get("api_base") or self.api_base)
+        client = anthropic_client(token, base, timeout=response_timeout(agent),
+                                  google=agent.cfg.get("auth") == "google",
+                                  headers=session_headers(base, agent.meta["session_id"]))
         params = self.params(agent)
         points = self.cache_points(agent.request_ends, params["messages"])
         agent.sending(params, "messages", points)  # the SDK's own serialization may differ from json.dumps(params)
@@ -1962,9 +1977,38 @@ def key_env(cfg: dict[str, Any], provider: Any) -> str | None:
     return provider.api_key_env if own and str(cfg.get("api_base") or own).rstrip("/") == own else None
 
 
+# Keys another CLI already keeps on this machine, addressed by the variable Freehand reads them from. The OpenCode
+# CLI writes its keys to its own auth.json as {"opencode-go": {"type": "api", "key": "..."}}; reading that file
+# lets the OpenCode Go preset use the same key without a second copy (and without pasting it through a terminal).
+FOREIGN_KEYS = {"OPENCODE_API_KEY": "opencode-go"}
+
+
+def opencode_auth_path() -> Path:
+    override = os.environ.get("OPENCODE_AUTH_JSON")
+    if override:
+        return Path(override).expanduser()
+    data = os.environ.get("XDG_DATA_HOME")
+    root = Path(data).expanduser() if data else Path.home() / ".local" / "share"
+    return root / "opencode" / "auth.json"
+
+
+def foreign_api_key(env_name: str) -> str | None:
+    """The key for *env_name* another CLI on this machine already keeps, or None when it keeps none."""
+    entry = FOREIGN_KEYS.get(env_name)
+    if not entry:
+        return None
+    try:
+        data = json.loads(opencode_auth_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    record = data.get(entry) if isinstance(data, dict) else None
+    key = record.get("key") if isinstance(record, dict) else None
+    return key if isinstance(key, str) else None
+
+
 def api_key(env_name: str | None) -> str | None:
     """The key named *env_name*: from the environment, else the one saved under that name with `freehand login
-    <provider>` (auth.json)."""
+    <provider>` (auth.json), else the one another CLI keeps for it (OpenCode's own auth.json)."""
     if not env_name:
         return None
     value = os.environ.get(env_name)
@@ -1972,7 +2016,9 @@ def api_key(env_name: str | None) -> str | None:
         try:
             value = _auth.Store().api_keys().get(env_name)
         except Exception:  # noqa: BLE001  (a task container without a home directory has no saved keys)
-            return None
+            value = None
+    if not value:
+        value = foreign_api_key(env_name)
     return value.strip() if value else None
 
 
