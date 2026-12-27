@@ -2922,6 +2922,19 @@ class Interactive:
             if not (model or "").strip():
                 return
             model = model.strip()
+        if providers.foreign_api_key(name):
+            extra = session.service_settings(service, places, model)
+            self.say(f"Using the {label} key from {short_path(providers.opencode_auth_path())} (kept by the OpenCode "
+                     "CLI); nothing saved.", "ok")
+            settings = session.load_settings()
+            current = settings.get("provider") or providers.RESPONSES
+            same = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
+            if default or not same:
+                dropped = session.set_default_provider(str(provider), extra)
+                gone = f" (removed the previous provider's {', '.join(dropped)})" if dropped else ""
+                self.say(f"New sessions use {label}{gone}.", "dim")
+                self.say("`/new` starts one in this folder.", "dim")
+            return
         where = short_path(auth.Store().path)
         key = self.secret(f"{label} API key", f"Paste or type it; it is not shown. It is saved in {where}, which "
                                               "only your account can read.")

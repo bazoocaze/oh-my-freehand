@@ -1,6 +1,7 @@
 """OpenCode Go: the x-opencode-session header, the service preset and the key from OpenCode's own auth.json."""
 from __future__ import annotations
 
+import io
 import json
 import uuid
 from types import SimpleNamespace
@@ -101,6 +102,20 @@ def test_a_missing_or_broken_opencode_auth_file_gives_no_key(tmp_path, monkeypat
     broken.write_text("{not json", encoding="utf-8")
     monkeypatch.setenv("OPENCODE_AUTH_JSON", str(broken))
     assert providers.api_key("OPENCODE_API_KEY") is None
+
+
+def test_login_opencode_go_uses_the_existing_key_and_makes_it_default(tmp_path, monkeypatch, capsys):
+    opencode_auth(tmp_path, monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))        # nobody to ask for a key: none is asked for
+    assert cli.main(["login", "opencode-go"]) == 0
+    out = capsys.readouterr().out
+    assert "New sessions use OpenCode Go" in out and "nothing saved" in out
+    settings = session.load_settings()
+    assert settings["provider"] == "openai-chat" and settings["api_base"] == GO_BASE
+    assert settings["api_key_env"] == "OPENCODE_API_KEY" and settings["model"] == "deepseek-v4.1-flash"
+    assert not (tmp_path / "fh" / "auth.json").exists()      # no second copy of the key
+    assert cli.main(["login", "opencode-go"]) == 0
+    assert "already use OpenCode Go" in capsys.readouterr().out
 
 
 def test_opencode_listings_keep_chat_models_and_go_free_models():

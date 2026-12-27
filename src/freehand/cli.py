@@ -177,6 +177,32 @@ def login_google(args: argparse.Namespace) -> int:
     return 0
 
 
+def login_existing_key(args: argparse.Namespace, label: str, provider: str | None, name: str,
+                       places: dict[str, str] | None, model: str | None) -> int:
+    """A service whose key another CLI already keeps on this computer (OpenCode's auth.json): point new sessions
+    at it as it is, saving no copy of the key."""
+    from freehand import session
+    store = auth.Store()
+    from freehand.runtime import copilot
+    others = store.has_login() or copilot.ready() or any(
+        providers.api_key(v[2]) for k, v in KEY_SERVICES.items() if k != args.service)
+    extra = session.service_settings(args.service or "", places, model)
+    settings = session.load_settings()
+    current = settings.get("provider") or providers.RESPONSES
+    same_service = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
+    said = [f"Using the {label} key from {providers.opencode_auth_path()} (kept by the OpenCode CLI; nothing saved)."]
+    if args.default or (not same_service and not others):
+        dropped = session.set_default_provider(str(provider), extra)
+        said.append(f"New sessions use {label}" + (f" (removed the previous provider's {', '.join(dropped)} from "
+                                                   f"{session.settings_path()})." if dropped else "."))
+    elif not same_service:
+        said.append(f"Make it the default for new sessions: `freehand login {args.service} --default`.")
+    else:
+        said.append(f"New sessions already use {label}.")
+    print("\n".join(said))
+    return 0
+
+
 def login_key(args: argparse.Namespace, label: str, provider: str | None, name: str) -> int:
     from freehand import session
     preset = {} if args.key_env else session.SERVICES.get(args.service) or {}
@@ -190,6 +216,8 @@ def login_key(args: argparse.Namespace, label: str, provider: str | None, name: 
     except KeyboardInterrupt:
         print()
         return 1
+    if not args.key_env and providers.foreign_api_key(name):
+        return login_existing_key(args, label, provider, name, places, model)
     try:
         key = read_secret(f"{label} API key (not shown): ")
     except (EOFError, KeyboardInterrupt):
