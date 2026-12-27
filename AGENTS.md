@@ -58,3 +58,8 @@ When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm ru
 - Commit only your own changes; leave unrelated or pre-existing changes untouched unless explicitly asked to
   include them.
 - Do not push or tag unless asked.
+
+## oh-my-freehand Fork Rules
+
+See [FORK.md](FORK.md).
+
