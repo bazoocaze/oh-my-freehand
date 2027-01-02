@@ -41,7 +41,7 @@ Issues = "https://github.com/microsoft/FreeHand/issues"
 freehand = "freehand.__main__:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pyflakes>=3"]
+dev = ["pytest>=8", "pytest-xdist>=3", "pyflakes>=3"]
 copilot = ["microsoft-copilot-sdk==2.0.6; python_version >= '3.11'"]
 vertex = ["google-auth[requests]>=2,<3"]
 

@@ -17,6 +17,10 @@ override a bundled skill with the same name. Settings shows them as "Bundled wit
 - **[make-skills](src/freehand/omfh/skills/make-skills/SKILL.md)** — Explains Freehand's `SKILL.md` format, discovery order (including the bundled scope), and checklist for creating or editing skills.
 - **[sub-agents](src/freehand/omfh/skills/sub-agents/SKILL.md)** — Orchestrates isolated headless sub-agent sessions with a task mailbox, structured verdicts, and review gates, using the companion `subagent.py`; background fan-out uses the `bash` tool's `background: true`.
 
+## Dev Tooling
+
+- **Parallel test runs** — `pytest-xdist` is part of the `dev` extra (`pyproject.toml` and `uv.lock`), so the core suite can run as `pytest -q --suite=core -n 8` (about 6x faster than serial; 16 workers saturate the box and make the timer-sensitive terminal-UI tests flaky).
+
 ## Rules For Editing This File
 
 - Do not turn this file into a commit-by-commit changelog. Git history is the source of that information.
